@@ -30,6 +30,14 @@ static LSRefTable refTable;
     }
     return self;
 }
+
+- (instancetype)initWithURLRequest:(NSURLRequest *)request {
+    if((self = [super init])) {
+        _webSocket = [[SRWebSocket alloc] initWithURLRequest:request];
+        _webSocket.delegate = self;
+    }
+    return self;
+}
 - (void)webSocket:(SRWebSocket *)webSocket didReceiveMessage:(id)message {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (self.fn == LUA_NOREF) {
@@ -117,13 +125,14 @@ static LSRefTable refTable;
 }
 @end
 
-/// hs.websocket.new(url, callback) -> object
+/// hs.websocket.new(url, callback[, headers]) -> object
 /// Function
 /// Creates a new websocket connection.
 ///
 /// Parameters:
 ///  * url - The URL to the websocket
 ///  * callback - A function that's triggered by websocket actions.
+///  * headers - An optional table containing additional HTTP headers to send with the handshake.
 ///
 /// Returns:
 ///  * The `hs.websocket` object
@@ -142,10 +151,21 @@ static LSRefTable refTable;
 ///    * wss://localhost:8000/mysock (if SSL enabled)
 static int websocket_new(lua_State *L) {
     LuaSkin *skin = [LuaSkin sharedWithState:L];
-    [skin checkArgs:LS_TSTRING, LS_TFUNCTION, LS_TBREAK];
+    [skin checkArgs:LS_TSTRING, LS_TFUNCTION, LS_TTABLE|LS_TOPTIONAL, LS_TBREAK];
 
     NSString *url = [skin toNSObjectAtIndex:1];
-    HSWebSocketDelegate* ws = [[HSWebSocketDelegate alloc] initWithURL:[NSURL URLWithString:url]];
+    HSWebSocketDelegate *ws;
+
+    if (lua_gettop(L) > 2) {
+        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
+        NSDictionary *headers = [skin toNSObjectAtIndex:3];
+        for (NSString *key in headers) {
+            [request setValue:headers[key] forHTTPHeaderField:key];
+        }
+        ws = [[HSWebSocketDelegate alloc] initWithURLRequest:request];
+    } else {
+        ws = [[HSWebSocketDelegate alloc] initWithURL:[NSURL URLWithString:url]];
+    }
 
     lua_pushvalue(L, 2);
     ws.fn = [skin luaRef:refTable];

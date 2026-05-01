@@ -165,6 +165,48 @@ function testClosedStatusValues()
 end
 
 --
+-- Test creating a new object with headers:
+--
+function testNewWithHeaders()
+  local websocketObject = websocket.new(ECHO_URL, function() end, {
+    ["X-Test-Header"] = "hello"
+  })
+  assertIsUserdataOfType("hs.websocket", websocketObject)
+  assertTrue(#tostring(websocketObject) > 0)
+  websocketObject:close()
+  return success()
+end
+
+--
+-- Test sending a binary echo with headers:
+--
+local echoWithHeadersObj = nil
+
+function testEchoWithHeaders()
+  echoWithHeadersObj = websocket.new(ECHO_URL, function(e, m)
+    event = e
+    message = m
+  end, { ["X-Test-Header"] = "hello" })
+  requestTimer = doAfter(2, function()
+    log("testEchoWithHeaders() sending test string")
+    echoWithHeadersObj:send(TEST_STRING, true)
+    echoWithHeadersObj:close()
+  end)
+  return success()
+end
+
+function testEchoWithHeadersValues()
+  if type(event) == "string" and event == "received" and type(message) == "string" and message == TEST_STRING then
+    echoWithHeadersObj = nil
+    event = ""
+    message = ""
+    return success()
+  else
+    return "Waiting for echo with headers...'"..echoWithHeadersObj:status().."', "
+  end
+end
+
+--
 -- Test hs.http.websocket wrapper
 --
 
